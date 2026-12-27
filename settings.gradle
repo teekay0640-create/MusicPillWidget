@@ -1,18 +1,15 @@
-settings.gradle
-build.gradle
-gradle.properties
-app/build.gradle
-app/src/main/AndroidManifest.xml
-app/src/main/java/com/example/glassmusic/MainActivity.kt
-app/src/main/java/com/example/glassmusic/MusicWidget.kt
-app/src/main/java/com/example/glassmusic/MusicListenerService.kt
-app/src/main/res/layout/widget_music.xml
-app/src/main/res/xml/music_widget_info.xml
-app/src/main/res/drawable/bg_glass.xml
-app/src/main/res/drawable/progress.xml
-app/src/main/res/drawable/ic_note.xml
-app/src/main/res/drawable/ic_play.xml
-app/src/main/res/drawable/ic_pause.xml
-app/src/main/res/drawable/ic_next.xml
-app/src/main/res/drawable/ic_prev.xml
-.github/workflows/build.yml   ← add LAST
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "GlassMusic"
+include ':app'
