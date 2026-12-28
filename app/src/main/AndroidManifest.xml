@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -9,7 +11,7 @@
 
     <application
         android:label="Glass Music"
-        android:icon="@drawable/ic_note"
+        android:icon="@drawable/app_logo"
         android:theme="@android:style/Theme.DeviceDefault">
 
         <activity android:name=".MainActivity" android:exported="true">
@@ -18,6 +20,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Wallpaper.NoTitleBar" />
 
         <receiver android:name=".MusicWidget" android:exported="false">
             <intent-filter>
