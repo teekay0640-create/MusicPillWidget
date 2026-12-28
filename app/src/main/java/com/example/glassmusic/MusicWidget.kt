@@ -14,7 +14,9 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.widget.RemoteViews
 
-class MusicWidget : AppWidgetProvider() {
+class SquareWidget : MusicWidget()
+
+open class MusicWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val service = MusicListenerService.instance
@@ -48,39 +50,44 @@ class MusicWidget : AppWidgetProvider() {
             R.id.seek5, R.id.seek6, R.id.seek7, R.id.seek8, R.id.seek9)
 
         fun render(context: Context, c: MediaController?) {
-            val views = RemoteViews(context.packageName, R.layout.widget_music)
             val meta = c?.metadata
-
-            views.setTextViewText(R.id.title,
-                meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
-                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-                    ?: "Nothing playing")
-            views.setTextViewText(R.id.artist,
-                meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                    ?: meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-                    ?: "Tap to open")
-
             val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            val tint = Colors.from(art)
+            draw(context, c, MusicWidget::class.java, R.layout.widget_music,
+                Colors.glassBitmap(tint, 640, 360), art, tint)
+            draw(context, c, SquareWidget::class.java, R.layout.widget_square,
+                Colors.glassBitmap(tint, 440, 440), art, tint)
+        }
+
+        private fun draw(context: Context, c: MediaController?, type: Class<*>,
+                         layout: Int, glass: Bitmap, art: Bitmap?, tint: Int) {
+            val views = RemoteViews(context.packageName, layout)
+            val meta = c?.metadata
+            views.setImageViewBitmap(R.id.glass, glass)
+            views.setTextViewText(R.id.title,
+                meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing")
+            views.setTextViewText(R.id.artist,
+                meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Tap to open")
             if (art != null) views.setImageViewBitmap(R.id.art, rounded(art))
-            else views.setImageViewResource(R.id.art, R.drawable.ic_note)
+            else views.setImageViewResource(R.id.art, R.drawable.app_logo)
 
             val playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
             views.setImageViewResource(R.id.play,
                 if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-            setTimeline(views, c)
-
+            if (type == MusicWidget::class.java) {
+                setTimeline(views, c)
+                seekIds.forEachIndexed { i, id ->
+                    views.setOnClickPendingIntent(id, action(context, SEEK + i))
+                }
+            }
             views.setOnClickPendingIntent(R.id.play, action(context, PLAY))
             views.setOnClickPendingIntent(R.id.next, action(context, NEXT))
             views.setOnClickPendingIntent(R.id.prev, action(context, PREV))
-            seekIds.forEachIndexed { i, id ->
-                views.setOnClickPendingIntent(id, action(context, SEEK + i))
-            }
             views.setOnClickPendingIntent(R.id.root, openApp(context, c))
-
-            AppWidgetManager.getInstance(context).updateAppWidget(
-                ComponentName(context, MusicWidget::class.java), views)
+            AppWidgetManager.getInstance(context)
+                .updateAppWidget(ComponentName(context, type), views)
         }
 
         fun updateProgress(context: Context, c: MediaController) {
@@ -106,13 +113,11 @@ class MusicWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.remaining, "-" + time(maxOf(duration - pos, 0L)))
         }
 
-        private fun time(ms: Long): String {
-            val s = ms / 1000
-            return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
-        }
+        private fun time(ms: Long) =
+            "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
         private fun rounded(src: Bitmap): Bitmap {
-            val size = 200
+            val size = 240
             val side = minOf(src.width, src.height)
             val square = Bitmap.createBitmap(
                 src, (src.width - side) / 2, (src.height - side) / 2, side, side)
@@ -121,7 +126,7 @@ class MusicWidget : AppWidgetProvider() {
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 32f, 32f, paint)
+            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 36f, 36f, paint)
             return out
         }
 

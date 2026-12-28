@@ -21,6 +21,8 @@ class LockActivity : Activity() {
     private var dragging = false
     private var downY = 0f
     private var shown = ""
+    private var wasPlaying: Boolean? = null
+    private var tint = Colors.DEFAULT
 
     private lateinit var bg: ImageView
     private lateinit var card: LinearLayout
@@ -122,6 +124,17 @@ class LockActivity : Activity() {
             addView(card)
         }
         setContentView(root)
+        bg.scaleX = 1.6f
+        bg.scaleY = 1.6f
+        listOf("translationX" to 0.12f, "translationY" to 0.08f).forEachIndexed { i, (p, f) ->
+            val d = resources.displayMetrics.widthPixels * f
+            android.animation.ObjectAnimator.ofFloat(bg, p, -d, d).apply {
+                duration = 9000L + i * 4000L
+                repeatCount = -1
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                start()
+            }
+        }
         applyMode()
     }
 
@@ -154,7 +167,7 @@ class LockActivity : Activity() {
         card.layoutParams = FrameLayout.LayoutParams(width, -2,
             if (compact) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             else Gravity.CENTER).apply { bottomMargin = if (compact) dp(96) else 0 }
-        if (compact) card.setBackgroundResource(R.drawable.bg_glass)
+        if (compact) card.background = Colors.glass(tint, dp(32).toFloat())
         else card.background = null
         bg.visibility = if (compact) View.GONE else View.VISIBLE
     }
@@ -188,6 +201,11 @@ class LockActivity : Activity() {
 
         val key = name + (cover != null)
         if (key != shown) {
+            tint = Colors.from(cover)
+            bg.setColorFilter(Colors.alpha(tint, 150), PorterDuff.Mode.SRC_ATOP)
+            if (compact) card.background = Colors.glass(tint, dp(32).toFloat())
+        }
+        if (key != shown) {
             shown = key
             if (cover != null) {
                 art.setImageBitmap(cover)
@@ -199,6 +217,12 @@ class LockActivity : Activity() {
         }
 
         val playing = state?.state == PlaybackState.STATE_PLAYING
+        if (playing != wasPlaying) {
+            wasPlaying = playing
+            val scale = if (playing) 1f else 0.85f
+            art.animate().scaleX(scale).scaleY(scale).setDuration(350)
+                .setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        }
         play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
 
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
