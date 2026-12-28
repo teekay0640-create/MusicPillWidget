@@ -12,7 +12,7 @@ import android.widget.TextView
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val text = TextView(this).apply {
+        val label = TextView(this).apply {
             text = "1. Allow notification access.\n2. Add the Glass Music widget to your home screen."
             textSize = 18f
             gravity = Gravity.CENTER
@@ -27,7 +27,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(60, 60, 60, 60)
-            addView(text)
+            addView(label)
             addView(button)
         })
     }
