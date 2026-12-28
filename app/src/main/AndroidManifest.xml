@@ -11,7 +11,7 @@
 
     <application
         android:label="Glass Music"
-        android:icon="@drawable/app_logo"
+        android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault">
 
         <activity android:name=".MainActivity" android:exported="true">
