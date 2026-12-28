@@ -68,12 +68,17 @@ class MusicListenerService : NotificationListenerService() {
     fun control(action: String) {
         val c = current ?: return
         val controls = c.transportControls
-        when (action) {
-            MusicWidget.NEXT -> controls.skipToNext()
-            MusicWidget.PREV -> controls.skipToPrevious()
-            MusicWidget.PLAY ->
+        when {
+            action == MusicWidget.NEXT -> controls.skipToNext()
+            action == MusicWidget.PREV -> controls.skipToPrevious()
+            action == MusicWidget.PLAY ->
                 if (c.playbackState?.state == PlaybackState.STATE_PLAYING) controls.pause()
                 else controls.play()
+            action.startsWith(MusicWidget.SEEK) -> {
+                val part = action.removePrefix(MusicWidget.SEEK).toIntOrNull() ?: return
+                val duration = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+                if (duration > 0) controls.seekTo(duration * part / 10)
+            }
         }
     }
 
