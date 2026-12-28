@@ -31,8 +31,9 @@ class MusicWidget : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        when (intent.action) {
-            PLAY, NEXT, PREV -> MusicListenerService.instance?.control(intent.action!!)
+        val name = intent.action ?: return
+        if (name == PLAY || name == NEXT || name == PREV || name.startsWith(SEEK)) {
+            MusicListenerService.instance?.control(name)
         }
     }
 
@@ -40,6 +41,11 @@ class MusicWidget : AppWidgetProvider() {
         const val PLAY = "com.example.glassmusic.PLAY"
         const val NEXT = "com.example.glassmusic.NEXT"
         const val PREV = "com.example.glassmusic.PREV"
+        const val SEEK = "com.example.glassmusic.SEEK"
+
+        private val seekIds = intArrayOf(
+            R.id.seek0, R.id.seek1, R.id.seek2, R.id.seek3, R.id.seek4,
+            R.id.seek5, R.id.seek6, R.id.seek7, R.id.seek8, R.id.seek9)
 
         fun render(context: Context, c: MediaController?) {
             val views = RemoteViews(context.packageName, R.layout.widget_music)
@@ -63,11 +69,14 @@ class MusicWidget : AppWidgetProvider() {
             val playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
             views.setImageViewResource(R.id.play,
                 if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-            views.setProgressBar(R.id.progress, 1000, progress(c), false)
+            setTimeline(views, c)
 
             views.setOnClickPendingIntent(R.id.play, action(context, PLAY))
             views.setOnClickPendingIntent(R.id.next, action(context, NEXT))
             views.setOnClickPendingIntent(R.id.prev, action(context, PREV))
+            seekIds.forEachIndexed { i, id ->
+                views.setOnClickPendingIntent(id, action(context, SEEK + i))
+            }
             views.setOnClickPendingIntent(R.id.root, openApp(context, c))
 
             AppWidgetManager.getInstance(context).updateAppWidget(
@@ -76,26 +85,34 @@ class MusicWidget : AppWidgetProvider() {
 
         fun updateProgress(context: Context, c: MediaController) {
             val views = RemoteViews(context.packageName, R.layout.widget_music)
-            views.setProgressBar(R.id.progress, 1000, progress(c), false)
+            setTimeline(views, c)
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, MusicWidget::class.java))
             manager.partiallyUpdateAppWidget(ids, views)
         }
 
-        private fun progress(c: MediaController?): Int {
-            val state = c?.playbackState ?: return 0
-            val duration = c.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-            if (duration <= 0) return 0
-            var pos = state.position
-            if (state.state == PlaybackState.STATE_PLAYING) {
-                val elapsed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
-                pos += (elapsed * state.playbackSpeed).toLong()
+        private fun setTimeline(views: RemoteViews, c: MediaController?) {
+            val state = c?.playbackState
+            val duration = c?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+            var pos = state?.position ?: 0L
+            if (state?.state == PlaybackState.STATE_PLAYING) {
+                val passed = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+                pos += (passed * state.playbackSpeed).toLong()
             }
-            return (pos * 1000 / duration).toInt().coerceIn(0, 1000)
+            pos = pos.coerceIn(0L, maxOf(duration, 0L))
+            val bar = if (duration > 0) (pos * 1000 / duration).toInt() else 0
+            views.setProgressBar(R.id.progress, 1000, bar, false)
+            views.setTextViewText(R.id.elapsed, time(pos))
+            views.setTextViewText(R.id.remaining, "-" + time(maxOf(duration - pos, 0L)))
+        }
+
+        private fun time(ms: Long): String {
+            val s = ms / 1000
+            return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
         }
 
         private fun rounded(src: Bitmap): Bitmap {
-            val size = 160
+            val size = 200
             val side = minOf(src.width, src.height)
             val square = Bitmap.createBitmap(
                 src, (src.width - side) / 2, (src.height - side) / 2, side, side)
@@ -104,7 +121,7 @@ class MusicWidget : AppWidgetProvider() {
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 40f, 40f, paint)
+            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 32f, 32f, paint)
             return out
         }
 
