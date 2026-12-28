@@ -5,76 +5,96 @@
     <LinearLayout
         android:id="@+id/root"
         android:layout_width="match_parent"
-        android:layout_height="84dp"
+        android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:background="@drawable/bg_glass"
-        android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:paddingEnd="14dp">
-
-        <ImageView
-            android:id="@+id/art"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:src="@drawable/ic_note" />
+        android:orientation="vertical"
+        android:padding="20dp">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="4dp"
-            android:orientation="vertical">
+            android:gravity="center_vertical">
 
-            <TextView
-                android:id="@+id/title"
-                android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/art"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:src="@drawable/ic_note" />
+
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Nothing playing"
-                android:textColor="#FFFFFF"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:layout_marginStart="14dp"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/artist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#CCFFFFFF"
-                android:textSize="12sp" />
+                <TextView android:id="@+id/title"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end"
+                    android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" />
 
-            <ProgressBar
-                android:id="@+id/progress"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="4dp"
-                android:layout_marginTop="6dp"
-                android:max="1000"
-                android:progressDrawable="@drawable/progress" />
+                <TextView android:id="@+id/artist"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:maxLines="1" android:ellipsize="end"
+                    android:textColor="#B3FFFFFF" android:textSize="16sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/prev"
-            android:layout_width="32dp"
-            android:layout_height="44dp"
-            android:padding="5dp"
-            android:src="@drawable/ic_prev" />
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="28dp"
+            android:layout_marginTop="10dp">
 
-        <ImageView
-            android:id="@+id/play"
-            android:layout_width="38dp"
-            android:layout_height="44dp"
-            android:padding="4dp"
-            android:src="@drawable/ic_play" />
+            <ProgressBar android:id="@+id/progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="6dp"
+                android:layout_gravity="center_vertical"
+                android:max="1000" android:progressDrawable="@drawable/progress" />
 
-        <ImageView
-            android:id="@+id/next"
-            android:layout_width="32dp"
-            android:layout_height="44dp"
-            android:padding="5dp"
-            android:src="@drawable/ic_next" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+                <FrameLayout android:id="@+id/seek0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+                <FrameLayout android:id="@+id/seek9" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView android:id="@+id/elapsed"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="0:00" android:textColor="#99FFFFFF" android:textSize="12sp" />
+            <TextView android:id="@+id/remaining"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:text="-0:00" android:textColor="#99FFFFFF" android:textSize="12sp" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginTop="6dp"
+            android:gravity="center">
+            <ImageView android:id="@+id/prev"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:padding="12dp" android:src="@drawable/ic_prev" />
+            <ImageView android:id="@+id/play"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:layout_marginStart="32dp" android:layout_marginEnd="32dp"
+                android:padding="8dp" android:src="@drawable/ic_play" />
+            <ImageView android:id="@+id/next"
+                android:layout_width="56dp" android:layout_height="56dp"
+                android:padding="12dp" android:src="@drawable/ic_next" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>
