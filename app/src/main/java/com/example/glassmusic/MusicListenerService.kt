@@ -1,12 +1,13 @@
 package com.example.glassmusic
 
-import android.content.ComponentName
+import android.content.*
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
 class MusicListenerService : NotificationListenerService() {
@@ -24,6 +25,16 @@ class MusicListenerService : NotificationListenerService() {
     private val sessionsListener =
         MediaSessionManager.OnActiveSessionsChangedListener { setControllers(it) }
 
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (current?.playbackState?.state == PlaybackState.STATE_PLAYING &&
+                Settings.canDrawOverlays(context)) {
+                startActivity(Intent(context, LockActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             val c = current ?: return
@@ -38,12 +49,14 @@ class MusicListenerService : NotificationListenerService() {
         val manager = getSystemService(MediaSessionManager::class.java)
         val me = ComponentName(this, MusicListenerService::class.java)
         manager.addOnActiveSessionsChangedListener(sessionsListener, me, handler)
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         setControllers(manager.getActiveSessions(me))
     }
 
     override fun onListenerDisconnected() {
         getSystemService(MediaSessionManager::class.java)
             .removeOnActiveSessionsChangedListener(sessionsListener)
+        try { unregisterReceiver(screenOff) } catch (_: IllegalArgumentException) { }
         setControllers(emptyList())
         instance = null
     }
