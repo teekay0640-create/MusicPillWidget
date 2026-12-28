@@ -55,17 +55,15 @@ open class MusicWidget : AppWidgetProvider() {
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
             val tint = Colors.from(art)
-            draw(context, c, MusicWidget::class.java, R.layout.widget_music,
-                Colors.glassBitmap(tint, 640, 360), art, tint)
-            draw(context, c, SquareWidget::class.java, R.layout.widget_square,
-                Colors.glassBitmap(tint, 440, 440), art, tint)
+            draw(context, c, MusicWidget::class.java, R.layout.widget_music, art, tint)
+            draw(context, c, SquareWidget::class.java, R.layout.widget_square, art, tint)
         }
 
         private fun draw(context: Context, c: MediaController?, type: Class<*>,
-                         layout: Int, glass: Bitmap, art: Bitmap?, tint: Int) {
+                         layout: Int, art: Bitmap?, tint: Int) {
             val views = RemoteViews(context.packageName, layout)
             val meta = c?.metadata
-            views.setImageViewBitmap(R.id.glass, glass)
+            views.setInt(R.id.glass, "setColorFilter", tint)
             views.setTextViewText(R.id.title,
                 meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing")
             views.setTextViewText(R.id.artist,

@@ -20,9 +20,17 @@ class LockActivity : Activity() {
     private var compact = false
     private var dragging = false
     private var downY = 0f
+    private var idleSince = 0L
+    private val anims = mutableListOf<android.animation.ObjectAnimator>()
+    private lateinit var shuffle: TextView
+    private lateinit var repeat: TextView
+    private lateinit var volume: SeekBar
     private var shown = ""
     private var wasPlaying: Boolean? = null
     private var tint = Colors.DEFAULT
+    private lateinit var backdrop: FrameLayout
+    private lateinit var clock: LinearLayout
+    private lateinit var glows: List<View>
 
     private lateinit var bg: ImageView
     private lateinit var card: LinearLayout
@@ -54,6 +62,13 @@ class LockActivity : Activity() {
             setColorFilter(0x88000000.toInt(), PorterDuff.Mode.SRC_ATOP)
         }
         art = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) {
+                    o.setRoundRect(0, 0, v.width, v.height, v.width * 0.08f)
+                }
+            }
             setOnClickListener {
                 compact = !compact
                 applyMode()
@@ -102,7 +117,7 @@ class LockActivity : Activity() {
         }
         val buttons = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            val size = LinearLayout.LayoutParams(dp(72), dp(64))
+            val size = LinearLayout.LayoutParams(dp(64), dp(64))
             addView(button(R.drawable.ic_prev) {
                 controller?.transportControls?.skipToPrevious()
             }, size)
@@ -111,6 +126,28 @@ class LockActivity : Activity() {
                 controller?.transportControls?.skipToNext()
             }, size)
         }
+        names.setOnClickListener { openPlayer() }
+        shuffle = label(14f, Color.WHITE)
+        repeat = label(14f, Color.WHITE)
+        val extras = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            listOf(shuffle, repeat).forEach {
+                it.setPadding(dp(20), dp(10), dp(20), dp(10))
+                addView(it)
+            }
+        }
+        volume = SeekBar(this).apply {
+            progressDrawable.setTint(Color.WHITE)
+            thumb.setTint(Color.WHITE)
+            setPadding(dp(40), dp(10), dp(40), dp(10))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, p: Int, fromUser: Boolean) {
+                    if (fromUser) controller?.setVolumeTo(p, 0)
+                }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        }
         card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(16), dp(12), dp(16))
@@ -118,24 +155,94 @@ class LockActivity : Activity() {
             addView(seek, LinearLayout.LayoutParams(-1, -2))
             addView(times)
             addView(buttons)
+            addView(extras)
+            addView(volume, LinearLayout.LayoutParams(-1, -2))
         }
         val root = FrameLayout(this).apply {
             addView(bg, FrameLayout.LayoutParams(-1, -1))
             addView(card)
         }
         setContentView(root)
-        bg.scaleX = 1.6f
-        bg.scaleY = 1.6f
-        listOf("translationX" to 0.12f, "translationY" to 0.08f).forEachIndexed { i, (p, f) ->
-            val d = resources.displayMetrics.widthPixels * f
-            android.animation.ObjectAnimator.ofFloat(bg, p, -d, d).apply {
-                duration = 9000L + i * 4000L
-                repeatCount = -1
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                start()
+        val m = resources.displayMetrics
+        backdrop = FrameLayout(this)
+        root.removeView(bg)
+        root.addView(backdrop, 0, FrameLayout.LayoutParams(-1, -1))
+        val d = (maxOf(m.widthPixels, m.heightPixels) * 0.9f).toInt()
+        glows = listOf(Gravity.TOP or Gravity.START, Gravity.BOTTOM or Gravity.END).mapIndexed { i, g ->
+            View(this).also { v ->
+                v.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                backdrop.addView(v, FrameLayout.LayoutParams(d, d, g))
+                val move = if (i == 0) m.widthPixels * 0.35f else -m.widthPixels * 0.35f
+                listOf("translationX" to move, "translationY" to move).forEachIndexed { j, (p, to) ->
+                    android.animation.ObjectAnimator.ofFloat(v, p, 0f, to).apply {
+                        duration = 7000L + j * 3000L + i * 1000L
+                        repeatCount = -1
+                        repeatMode = android.animation.ValueAnimator.REVERSE
+                        start()
+                        anims.add(this)
+                    }
+                }
             }
         }
+        clock = makeClock()
+        root.addView(clock, FrameLayout.LayoutParams(-2, -2,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(40) })
         applyMode()
+    }
+
+    // Solid matte panel colored from the wallpaper
+    private fun makeClock() = LinearLayout(this).apply {
+        val wall = if (Build.VERSION.SDK_INT >= 27)
+            android.app.WallpaperManager.getInstance(context)
+                .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+                ?.primaryColor?.toArgb() else null
+        val color = wall ?: Colors.DEFAULT
+        val ink = if (Color.luminance(color) > 0.4f) 0xFF1C1C22.toInt() else Color.WHITE
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(36), dp(14), dp(36), dp(10))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(32).toFloat()
+            setStroke(dp(1), 0x66FFFFFF)
+        }
+        listOf("EEEE, MMMM d" to 18f, "h:mm" to 76f).forEach { (format, size) ->
+            addView(TextClock(context).apply {
+                format12Hour = format
+                format24Hour = format.replace("h:", "H:")
+                textSize = size
+                setTextColor(ink)
+                gravity = Gravity.CENTER
+            })
+        }
+    }
+
+    // Three colors from different parts of the cover
+    private fun paint(cover: Bitmap?) {
+        val colors = if (cover == null) IntArray(3) { Colors.DEFAULT } else {
+            val w = cover.width
+            val h = cover.height / 2
+            intArrayOf(
+                Colors.from(Bitmap.createBitmap(cover, 0, 0, w, h)),
+                Colors.from(Bitmap.createBitmap(cover, 0, h, w / 2, h)),
+                Colors.from(Bitmap.createBitmap(cover, w / 2, h, w / 2, h)))
+        }
+        tint = Colors.from(cover)
+        val next = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, colors)
+        val old = backdrop.background
+        backdrop.background = if (old == null) next else
+            android.graphics.drawable.TransitionDrawable(arrayOf(
+                (old as? android.graphics.drawable.TransitionDrawable)?.getDrawable(1) ?: old,
+                next)).apply { startTransition(800) }
+        glows.forEachIndexed { i, v ->
+            v.background = android.graphics.drawable.GradientDrawable().apply {
+                gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                gradientRadius = v.layoutParams.width / 2f
+                colors.let { setColors(intArrayOf(it[2 - i * 2], Colors.alpha(it[2 - i * 2], 0))) }
+            }
+        }
+        if (compact) card.background = Colors.glass(tint, dp(32).toFloat())
     }
 
     private fun label(size: Float, color: Int) = TextView(this).apply {
@@ -156,7 +263,7 @@ class LockActivity : Activity() {
     private fun applyMode() {
         val m = resources.displayMetrics
         val width = minOf(m.widthPixels - dp(32), dp(520))
-        val big = minOf(width - dp(24), m.heightPixels / 2)
+        val big = minOf(width - dp(24), (m.heightPixels * 0.4f).toInt())
         val size = if (compact) dp(72) else big
 
         header.orientation =
@@ -166,10 +273,15 @@ class LockActivity : Activity() {
         art.layoutParams = LinearLayout.LayoutParams(size, size)
         card.layoutParams = FrameLayout.LayoutParams(width, -2,
             if (compact) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            else Gravity.CENTER).apply { bottomMargin = if (compact) dp(96) else 0 }
+            else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            .apply { bottomMargin = dp(if (compact) 96 else 40) }
         if (compact) card.background = Colors.glass(tint, dp(32).toFloat())
         else card.background = null
-        bg.visibility = if (compact) View.GONE else View.VISIBLE
+        backdrop.visibility = if (compact) View.GONE else View.VISIBLE
+        title.gravity = if (compact) Gravity.START else Gravity.CENTER
+        artist.gravity = title.gravity
+        (title.parent as View).layoutParams =
+            LinearLayout.LayoutParams(if (compact) 0 else -1, -2, if (compact) 1f else 0f)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -200,19 +312,13 @@ class LockActivity : Activity() {
         artist.text = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
 
         val key = name + (cover != null)
-        if (key != shown) {
-            tint = Colors.from(cover)
-            bg.setColorFilter(Colors.alpha(tint, 150), PorterDuff.Mode.SRC_ATOP)
-            if (compact) card.background = Colors.glass(tint, dp(32).toFloat())
-        }
+        if (key != shown) paint(cover)
         if (key != shown) {
             shown = key
             if (cover != null) {
                 art.setImageBitmap(cover)
-                bg.setImageBitmap(Bitmap.createScaledBitmap(cover, 24, 24, true))
             } else {
                 art.setImageResource(R.drawable.app_logo)
-                bg.setImageDrawable(ColorDrawable(Color.BLACK))
             }
         }
 
@@ -224,6 +330,17 @@ class LockActivity : Activity() {
                 .setInterpolator(android.view.animation.OvershootInterpolator()).start()
         }
         play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        anims.forEach { if (playing) it.resume() else it.pause() }
+        custom(shuffle, "shuffle", state)
+        custom(repeat, "repeat", state)
+        controller?.playbackInfo?.let {
+            volume.max = it.maxVolume
+            volume.progress = it.currentVolume
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (playing) idleSince = 0L
+        else if (idleSince == 0L) idleSince = now
+        else if (now - idleSince > 180_000) finish()
 
         val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         var pos = state?.position ?: 0L
@@ -235,6 +352,33 @@ class LockActivity : Activity() {
         if (!dragging && duration > 0) seek.progress = (pos * 1000 / duration).toInt()
         elapsed.text = time(pos)
         remaining.text = "-" + time(maxOf(duration - pos, 0L))
+    }
+
+    // Shown only when the music app offers the action
+    private fun custom(view: TextView, word: String, state: PlaybackState?) {
+        val a = state?.customActions?.firstOrNull {
+            "${it.action} ${it.name}".contains(word, true)
+        }
+        view.visibility = if (a == null) View.GONE else View.VISIBLE
+        if (a == null) return
+        view.text = a.name
+        view.setOnClickListener {
+            controller?.transportControls?.sendCustomAction(a.action, a.extras)
+        }
+    }
+
+    private fun openPlayer() {
+        val open = controller?.sessionActivity ?: return
+        val go = {
+            try { open.send() } catch (_: android.app.PendingIntent.CanceledException) { }
+            finish()
+        }
+        val guard = getSystemService(android.app.KeyguardManager::class.java)
+        if (!guard.isKeyguardLocked) go()
+        else guard.requestDismissKeyguard(this,
+            object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { go() }
+            })
     }
 
     private fun time(ms: Long) =
