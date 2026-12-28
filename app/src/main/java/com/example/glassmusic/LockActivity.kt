@@ -22,8 +22,8 @@ class LockActivity : Activity() {
     private var downY = 0f
     private var idleSince = 0L
     private val anims = mutableListOf<android.animation.ObjectAnimator>()
-    private lateinit var shuffle: TextView
-    private lateinit var repeat: TextView
+    private lateinit var shuffle: ImageButton
+    private lateinit var repeat: ImageButton
     private lateinit var volume: SeekBar
     private var shown = ""
     private var wasPlaying: Boolean? = null
@@ -115,9 +115,13 @@ class LockActivity : Activity() {
                 c.transportControls.pause()
             else c.transportControls.play()
         }
+        shuffle = button(R.drawable.ic_shuffle) {}
+        repeat = button(R.drawable.ic_repeat) {}
         val buttons = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             val size = LinearLayout.LayoutParams(dp(64), dp(64))
+            val side = LinearLayout.LayoutParams(dp(48), dp(56))
+            addView(shuffle, side)
             addView(button(R.drawable.ic_prev) {
                 controller?.transportControls?.skipToPrevious()
             }, size)
@@ -125,17 +129,10 @@ class LockActivity : Activity() {
             addView(button(R.drawable.ic_next) {
                 controller?.transportControls?.skipToNext()
             }, size)
+            addView(repeat, side)
         }
         names.setOnClickListener { openPlayer() }
-        shuffle = label(14f, Color.WHITE)
-        repeat = label(14f, Color.WHITE)
-        val extras = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            listOf(shuffle, repeat).forEach {
-                it.setPadding(dp(20), dp(10), dp(20), dp(10))
-                addView(it)
-            }
-        }
+        enableSwipe()
         volume = SeekBar(this).apply {
             progressDrawable.setTint(Color.WHITE)
             thumb.setTint(Color.WHITE)
@@ -155,7 +152,6 @@ class LockActivity : Activity() {
             addView(seek, LinearLayout.LayoutParams(-1, -2))
             addView(times)
             addView(buttons)
-            addView(extras)
             addView(volume, LinearLayout.LayoutParams(-1, -2))
         }
         val root = FrameLayout(this).apply {
@@ -186,35 +182,36 @@ class LockActivity : Activity() {
         }
         clock = makeClock()
         root.addView(clock, FrameLayout.LayoutParams(-2, -2,
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(40) })
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(88) })
         applyMode()
     }
 
-    // Solid matte panel colored from the wallpaper
     private fun makeClock() = LinearLayout(this).apply {
-        val wall = if (Build.VERSION.SDK_INT >= 27)
-            android.app.WallpaperManager.getInstance(context)
-                .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
-                ?.primaryColor?.toArgb() else null
-        val color = wall ?: Colors.DEFAULT
-        val ink = if (Color.luminance(color) > 0.4f) 0xFF1C1C22.toInt() else Color.WHITE
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        setPadding(dp(36), dp(14), dp(36), dp(10))
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(32).toFloat()
-            setStroke(dp(1), 0x66FFFFFF)
-        }
-        listOf("EEEE, MMMM d" to 18f, "h:mm" to 76f).forEach { (format, size) ->
+        listOf("EEEE, MMMM d", "h:mm").forEach { format ->
             addView(TextClock(context).apply {
                 format12Hour = format
                 format24Hour = format.replace("h:", "H:")
-                textSize = size
-                setTextColor(ink)
                 gravity = Gravity.CENTER
             })
         }
+    }
+
+    // Plain and large on the full screen, tinted tile when shrunk
+    private fun styleClock() {
+        val wall = Colors.wallpaper(this)
+        val date = clock.getChildAt(0) as TextClock
+        val time = clock.getChildAt(1) as TextClock
+        date.textSize = if (compact) 26f else 30f
+        time.textSize = if (compact) 96f else 128f
+        val ink = if (compact) Colors.ink(wall) else Color.WHITE
+        date.setTextColor(ink)
+        time.setTextColor(ink)
+        clock.background = if (compact) Colors.tile(wall, dp(32).toFloat()) else null
+        clock.setPadding(dp(36), dp(14), dp(36), dp(10))
+        (clock.layoutParams as FrameLayout.LayoutParams).topMargin = dp(if (compact) 88 else 48)
+        clock.requestLayout()
     }
 
     // Three colors from different parts of the cover
@@ -249,7 +246,11 @@ class LockActivity : Activity() {
         textSize = size
         setTextColor(color)
         maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.MARQUEE
+        marqueeRepeatLimit = -1
+        isHorizontalFadingEdgeEnabled = true
+        isSelected = true
     }
 
     private fun button(icon: Int, click: () -> Unit) = ImageButton(this).apply {
@@ -261,9 +262,12 @@ class LockActivity : Activity() {
     }
 
     private fun applyMode() {
+        styleClock()
+        card.clipChildren = false
+        header.clipChildren = false
         val m = resources.displayMetrics
         val width = minOf(m.widthPixels - dp(32), dp(520))
-        val big = minOf(width - dp(24), (m.heightPixels * 0.4f).toInt())
+        val big = minOf(width - dp(24), (m.heightPixels * 0.35f).toInt())
         val size = if (compact) dp(72) else big
 
         header.orientation =
@@ -308,8 +312,9 @@ class LockActivity : Activity() {
         val name = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing"
         val cover: Bitmap? = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        title.text = name
-        artist.text = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        if (title.text.toString() != name) title.text = name
+        val by = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        if (artist.text.toString() != by) artist.text = by
 
         val key = name + (cover != null)
         if (key != shown) paint(cover)
@@ -355,16 +360,60 @@ class LockActivity : Activity() {
     }
 
     // Shown only when the music app offers the action
-    private fun custom(view: TextView, word: String, state: PlaybackState?) {
+    private fun custom(view: View, word: String, state: PlaybackState?) {
         val a = state?.customActions?.firstOrNull {
             "${it.action} ${it.name}".contains(word, true)
         }
-        view.visibility = if (a == null) View.GONE else View.VISIBLE
+        view.visibility = if (a == null) View.INVISIBLE else View.VISIBLE
         if (a == null) return
-        view.text = a.name
+        view.contentDescription = a.name
         view.setOnClickListener {
             controller?.transportControls?.sendCustomAction(a.action, a.extras)
         }
+    }
+
+    // Drag the cover left for next, right for previous; a clean tap still shrinks
+    private fun enableSwipe() {
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        var start = 0f
+        var moved = false
+        art.setOnTouchListener { v, e ->
+            val dx = e.rawX - start
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { start = e.rawX; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (kotlin.math.abs(dx) > slop) moved = true
+                    if (moved) v.translationX = dx
+                }
+                MotionEvent.ACTION_UP -> when {
+                    !moved -> v.performClick()
+                    kotlin.math.abs(dx) > v.width * 0.25f -> slide(dx < 0)
+                    else -> settle()
+                }
+                MotionEvent.ACTION_CANCEL -> settle()
+            }
+            true
+        }
+    }
+
+    private fun settle() {
+        art.animate().translationX(0f).alpha(1f).setDuration(260)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    private fun slide(next: Boolean) {
+        val away = art.width * if (next) -1.2f else 1.2f
+        art.animate().translationX(away).alpha(0f).setDuration(180)
+            .setInterpolator(android.view.animation.AccelerateInterpolator())
+            .withEndAction {
+                if (next) controller?.transportControls?.skipToNext()
+                else controller?.transportControls?.skipToPrevious()
+                handler.postDelayed({
+                    update()
+                    art.translationX = -away
+                    settle()
+                }, 250)
+            }.start()
     }
 
     private fun openPlayer() {

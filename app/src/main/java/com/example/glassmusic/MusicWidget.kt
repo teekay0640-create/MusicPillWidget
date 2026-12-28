@@ -31,10 +31,14 @@ open class MusicWidget : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle
+    ) = onUpdate(context, manager, intArrayOf(id))
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val name = intent.action ?: return
-        if (name == PLAY || name == NEXT || name == PREV || name.startsWith(SEEK)) {
+        if (name.startsWith("com.example.glassmusic.")) {
             MusicListenerService.instance?.control(name)
         }
     }
@@ -45,55 +49,113 @@ open class MusicWidget : AppWidgetProvider() {
         const val PREV = "com.example.glassmusic.PREV"
         const val SEEK = "com.example.glassmusic.SEEK"
 
-        private val seekIds = intArrayOf(
-            R.id.seek0, R.id.seek1, R.id.seek2, R.id.seek3, R.id.seek4,
-            R.id.seek5, R.id.seek6, R.id.seek7, R.id.seek8, R.id.seek9)
+        const val SHUFFLE = "com.example.glassmusic.SHUFFLE"
+        const val REPEAT = "com.example.glassmusic.REPEAT"
+        const val VOL_UP = "com.example.glassmusic.VOL_UP"
+        const val VOL_DOWN = "com.example.glassmusic.VOL_DOWN"
+
+        private val kinds = listOf(
+            MusicWidget::class.java to R.layout.widget_music,
+            SquareWidget::class.java to R.layout.widget_square)
 
         fun render(context: Context, c: MediaController?) {
+            val manager = AppWidgetManager.getInstance(context)
             val meta = c?.metadata
             val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-            val tint = Colors.from(art)
-            draw(context, c, MusicWidget::class.java, R.layout.widget_music, art, tint)
-            draw(context, c, SquareWidget::class.java, R.layout.widget_square, art, tint)
-        }
-
-        private fun draw(context: Context, c: MediaController?, type: Class<*>,
-                         layout: Int, art: Bitmap?, tint: Int) {
-            val views = RemoteViews(context.packageName, layout)
-            val meta = c?.metadata
-            views.setInt(R.id.glass, "setColorFilter", tint)
-            views.setTextViewText(R.id.title,
-                meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing")
-            views.setTextViewText(R.id.artist,
-                meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Tap to open")
-            if (art != null) views.setImageViewBitmap(R.id.art, rounded(art))
-            else views.setImageViewResource(R.id.art, R.drawable.app_logo)
-
-            val playing = c?.playbackState?.state == PlaybackState.STATE_PLAYING
-            views.setImageViewResource(R.id.play,
-                if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-            if (type == MusicWidget::class.java) {
-                setTimeline(views, c)
-                seekIds.forEachIndexed { i, id ->
-                    views.setOnClickPendingIntent(id, action(context, SEEK + i))
+            val state = c?.playbackState
+            for ((type, layout) in kinds) {
+                for (id in manager.getAppWidgetIds(ComponentName(context, type))) {
+                    val options = manager.getAppWidgetOptions(id)
+                    val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+                        .coerceIn(150, 700)
+                    val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 300)
+                        .coerceIn(150, 800)
+                    val views = RemoteViews(context.packageName, layout)
+                    views.setImageViewBitmap(R.id.glass,
+                        if (type == SquareWidget::class.java) card(art, w, h)
+                        else Colors.glassBitmap(Colors.from(art), w, h))
+                    setNames(views, c)
+                    if (art != null) views.setImageViewBitmap(R.id.art, rounded(art))
+                    else views.setImageViewResource(R.id.art, R.drawable.app_logo)
+                    views.setImageViewResource(R.id.play,
+                        if (state?.state == PlaybackState.STATE_PLAYING) R.drawable.ic_pause
+                        else R.drawable.ic_play)
+                    setTimeline(views, c)
+                    views.setOnClickPendingIntent(R.id.play, action(context, PLAY))
+                    views.setOnClickPendingIntent(R.id.next, action(context, NEXT))
+                    views.setOnClickPendingIntent(R.id.prev, action(context, PREV))
+                    for ((view, word, name) in listOf(
+                        Triple(R.id.shuffle, "shuffle", SHUFFLE),
+                        Triple(R.id.repeat, "repeat", REPEAT))) {
+                        val has = state?.customActions?.any {
+                            "${it.action} ${it.name}".contains(word, true) } == true
+                        views.setViewVisibility(view,
+                            if (has) android.view.View.VISIBLE else android.view.View.INVISIBLE)
+                        views.setOnClickPendingIntent(view, action(context, name))
+                    }
+                    c?.playbackInfo?.let {
+                        views.setProgressBar(R.id.volume, it.maxVolume, it.currentVolume, false)
+                    }
+                    views.setOnClickPendingIntent(R.id.voldown, action(context, VOL_DOWN))
+                    views.setOnClickPendingIntent(R.id.volup, action(context, VOL_UP))
+                    views.setOnClickPendingIntent(R.id.root, openApp(context, c))
+                    manager.updateAppWidget(id, views)
                 }
             }
-            views.setOnClickPendingIntent(R.id.play, action(context, PLAY))
-            views.setOnClickPendingIntent(R.id.next, action(context, NEXT))
-            views.setOnClickPendingIntent(R.id.prev, action(context, PREV))
-            views.setOnClickPendingIntent(R.id.root, openApp(context, c))
-            AppWidgetManager.getInstance(context)
-                .updateAppWidget(ComponentName(context, type), views)
+        }
+
+        // Frosted card made from the blurred cover
+        private fun card(art: Bitmap?, w: Int, h: Int): Bitmap {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val box = RectF(1f, 1f, w - 1f, h - 1f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            if (art != null) {
+                val tiny = Bitmap.createScaledBitmap(art, 10, 10, true)
+                val soft = Bitmap.createScaledBitmap(tiny, 80, 80, true)
+                paint.shader = BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                    .apply { setLocalMatrix(Matrix().apply { setScale(w / 80f, h / 80f) }) }
+                canvas.drawRoundRect(box, 36f, 36f, paint)
+                paint.shader = null
+            }
+            paint.color = Colors.alpha(Colors.from(art), if (art == null) 230 else 150)
+            canvas.drawRoundRect(box, 36f, 36f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f
+            paint.color = 0x66FFFFFF
+            canvas.drawRoundRect(box, 36f, 36f, paint)
+            return out
         }
 
         fun updateProgress(context: Context, c: MediaController) {
-            val views = RemoteViews(context.packageName, R.layout.widget_music)
-            setTimeline(views, c)
             val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, MusicWidget::class.java))
-            manager.partiallyUpdateAppWidget(ids, views)
+            for ((type, layout) in kinds) {
+                val views = RemoteViews(context.packageName, layout)
+                setTimeline(views, c)
+                setNames(views, c)
+                manager.partiallyUpdateAppWidget(
+                    manager.getAppWidgetIds(ComponentName(context, type)), views)
+            }
+        }
+
+        // Widgets cannot animate text, so long names step along one letter at a time
+        private fun scroll(text: String): String {
+            val shown = 24
+            if (text.length <= shown) return text
+            val loop = "$text     "
+            val step = (SystemClock.elapsedRealtime() / 500 % (loop.length + 4)).toInt()
+            val from = maxOf(step - 4, 0) % loop.length
+            return (loop + loop).substring(from, from + shown)
+        }
+
+        private fun setNames(views: RemoteViews, c: MediaController?) {
+            val meta = c?.metadata
+            views.setTextViewText(R.id.title,
+                scroll(meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "Nothing playing"))
+            views.setTextViewText(R.id.artist,
+                scroll(meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "Tap to open"))
         }
 
         private fun setTimeline(views: RemoteViews, c: MediaController?) {
@@ -115,7 +177,7 @@ open class MusicWidget : AppWidgetProvider() {
             "${ms / 60000}:${(ms / 1000 % 60).toString().padStart(2, '0')}"
 
         private fun rounded(src: Bitmap): Bitmap {
-            val size = 240
+            val size = 400
             val side = minOf(src.width, src.height)
             val square = Bitmap.createBitmap(
                 src, (src.width - side) / 2, (src.height - side) / 2, side, side)
@@ -124,7 +186,7 @@ open class MusicWidget : AppWidgetProvider() {
             val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             paint.shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 36f, 36f, paint)
+            Canvas(out).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), 56f, 56f, paint)
             return out
         }
 

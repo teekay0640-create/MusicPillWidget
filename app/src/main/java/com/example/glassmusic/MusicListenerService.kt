@@ -20,6 +20,7 @@ class MusicListenerService : NotificationListenerService() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
         override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
         override fun onSessionDestroyed() = refresh()
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = refresh()
     }
 
     private val sessionsListener =
@@ -39,8 +40,9 @@ class MusicListenerService : NotificationListenerService() {
         override fun run() {
             val c = current ?: return
             if (c.playbackState?.state != PlaybackState.STATE_PLAYING) return
-            MusicWidget.updateProgress(this@MusicListenerService, c)
-            handler.postDelayed(this, 1000)
+            if (getSystemService(android.os.PowerManager::class.java).isInteractive)
+                MusicWidget.updateProgress(this@MusicListenerService, c)
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -82,6 +84,10 @@ class MusicListenerService : NotificationListenerService() {
         val c = current ?: return
         val controls = c.transportControls
         when {
+            action == MusicWidget.SHUFFLE -> custom(c, "shuffle")
+            action == MusicWidget.REPEAT -> custom(c, "repeat")
+            action == MusicWidget.VOL_UP -> c.adjustVolume(android.media.AudioManager.ADJUST_RAISE, 0)
+            action == MusicWidget.VOL_DOWN -> c.adjustVolume(android.media.AudioManager.ADJUST_LOWER, 0)
             action == MusicWidget.NEXT -> controls.skipToNext()
             action == MusicWidget.PREV -> controls.skipToPrevious()
             action == MusicWidget.PLAY ->
@@ -93,6 +99,13 @@ class MusicListenerService : NotificationListenerService() {
                 if (duration > 0) controls.seekTo(duration * part / 10)
             }
         }
+    }
+
+    private fun custom(c: MediaController, word: String) {
+        val a = c.playbackState?.customActions?.firstOrNull {
+            "${it.action} ${it.name}".contains(word, true)
+        } ?: return
+        c.transportControls.sendCustomAction(a.action, a.extras)
     }
 
     companion object {

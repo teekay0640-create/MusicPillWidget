@@ -39,6 +39,26 @@ object Colors {
     private fun mix(c: Int) = Color.rgb(
         (Color.red(c) + 255) / 2, (Color.green(c) + 255) / 2, (Color.blue(c) + 255) / 2)
 
+    fun wallpaper(context: android.content.Context): Int =
+        (if (android.os.Build.VERSION.SDK_INT >= 27)
+            android.app.WallpaperManager.getInstance(context)
+                .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+                ?.primaryColor?.toArgb() else null) ?: DEFAULT
+
+    private fun shade(c: Int) = Color.rgb((Color.red(c) * 0.75f).toInt(),
+        (Color.green(c) * 0.75f).toInt(), (Color.blue(c) * 0.75f).toInt())
+
+    fun ink(c: Int) = if (Color.luminance(shade(c)) > 0.3f) 0xFF15151A.toInt() else Color.WHITE
+
+    // Glossy but strongly tinted
+    fun tile(c: Int, radius: Float) = GradientDrawable(
+        GradientDrawable.Orientation.TL_BR,
+        intArrayOf(alpha(mix(shade(c)), 240), alpha(shade(c), 225), alpha(shade(c), 240))
+    ).apply {
+        cornerRadius = radius
+        setStroke(2, 0x99FFFFFF.toInt())
+    }
+
     fun glassBitmap(c: Int, w: Int, h: Int): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         glass(c, 48f).apply { setBounds(0, 0, w, h) }.draw(Canvas(out))
